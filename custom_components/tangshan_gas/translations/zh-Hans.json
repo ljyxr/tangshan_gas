@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "唐山燃气网上营业厅",
+        "description": "从微信小程序抓包获取 openId。打开「唐山燃气网上营业厅」小程序，网络请求中的 openId 参数即为所需凭据。",
+        "data": {
+          "openid": "OpenID（小程序请求参数 openId）",
+          "refresh_interval": "刷新间隔（分钟）",
+          "user_type": "用户类型（1=普通，2=其它）"
+        }
+      }
+    },
+    "error": {
+      "openid_required": "请输入 OpenID",
+      "cannot_connect": "无法连接，请检查网络或 OpenID 是否正确",
+      "no_account": "未找到绑定的燃气账户，请确认 OpenID 对应已绑定户号",
+      "unknown": "未知错误"
+    },
+    "abort": {
+      "already_configured": "该 OpenID 已配置"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "唐山燃气设置",
+        "data": {
+          "openid": "OpenID（小程序请求参数 openId）",
+          "refresh_interval": "刷新间隔（分钟）",
+          "user_type": "用户类型（1=普通，2=其它）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接，请检查网络或 OpenID",
+      "no_account": "未找到绑定的燃气账户"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "balance": { "name": "账户余额" },
+      "monthly_fee": { "name": "本月燃气费" },
+      "monthly_usage": { "name": "本月用气量" },
+      "daily_usage": { "name": "本月日用气量" },
+      "gas_price": { "name": "气价" }
+    }
+  }
+}

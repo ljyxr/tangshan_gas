@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tangshan Gas",
+        "description": "Capture the openId parameter from the mini-program's network requests.",
+        "data": {
+          "openid": "OpenID",
+          "refresh_interval": "Refresh interval (minutes)",
+          "user_type": "User type"
+        }
+      }
+    },
+    "error": {
+      "openid_required": "OpenID is required",
+      "cannot_connect": "Cannot connect",
+      "no_account": "No bound gas account found",
+      "unknown": "Unknown error"
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "balance": { "name": "Balance" },
+      "monthly_fee": { "name": "Monthly fee" },
+      "monthly_usage": { "name": "Monthly usage" },
+      "daily_usage": { "name": "Daily usage" },
+      "gas_price": { "name": "Gas price" }
+    }
+  }
+}

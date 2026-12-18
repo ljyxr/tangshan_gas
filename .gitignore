@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.DS_Store
+*.log
+
+# 敏感数据 / 本地缓存，切勿提交
+*openid*
+*token*
+*_cache.json
+unicom_*

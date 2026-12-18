@@ -1,0 +1,12 @@
+{
+  "domain": "tangshan_gas",
+  "name": "唐山燃气网上营业厅",
+  "codeowners": ["@workbuddy"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Cyborg2017/ha_unicom_bill",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "version": "1.0.0"
+}
