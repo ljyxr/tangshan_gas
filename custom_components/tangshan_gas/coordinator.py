@@ -23,6 +23,7 @@ class TangshanGasCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         api: TangshanGasAPI,
         refresh_interval: int = DEFAULT_REFRESH_INTERVAL,
     ) -> None:
+        """初始化协调器，设置刷新间隔（分钟）并保存 API 客户端。"""
         super().__init__(
             hass,
             _LOGGER,
@@ -32,11 +33,11 @@ class TangshanGasCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.api = api
 
     def __init_after(self) -> None:
-        """Mark first refresh done."""
+        """标记首次刷新已完成。"""
         self._first_done = True
 
     async def async_fetch_usage(self) -> None:
-        """Best-effort background fetch that adds usage data to current data."""
+        """后台尽力抓取用量数据并合并进当前数据，失败只记日志不影响主流程。"""
         try:
             _LOGGER.info("唐山燃气 background usage fetch started")
             data = await self.api.fetch_all_data(include_usage=True)
@@ -59,6 +60,10 @@ class TangshanGasCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("唐山燃气 background usage fetch failed: %s", err)
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """定时刷新入口：只取快速的余额数据，保留后台已合并的用量数据。
+
+        用量接口慢且不稳定，交由独立后台轮询处理，不能拖累常规刷新。
+        """
         # Periodic refresh stays balance-only (fast & reliable). Usage data is
         # handled by a separate background poller (see __init__.py) because the
         # usage endpoints are slow and flaky and must not fail normal updates.

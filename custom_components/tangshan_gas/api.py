@@ -1,4 +1,4 @@
-"""API client for 唐山燃气网上营业厅 (Tangshan Gas) mini-program."""
+"""API 客户端：唐山燃气网上营业厅（微信小程序后端）。"""
 from __future__ import annotations
 
 import asyncio
@@ -26,15 +26,18 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class TangshanGasAPIError(Exception):
-    """Base exception for Tangshan Gas API errors."""
+    """唐山燃气 API 的基础异常。"""
 
 
 class TangshanGasAuthError(TangshanGasAPIError):
-    """Authentication / openId error."""
+    """鉴权 / openId 相关异常。"""
 
 
 def _safe_float(value: Any, default: float = 0.0) -> float:
-    """Safely convert a value to float."""
+    """把任意值安全地转换为浮点数，失败时返回默认值。
+
+    会先去掉千分位逗号，以及“元 / m³ / m3 / 度”等单位后缀。
+    """
     if value is None:
         return default
     try:
@@ -48,11 +51,10 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
 
 
 class TangshanGasAPI:
-    """Tangshan Gas mini-program API client.
+    """唐山燃气小程序 API 客户端。
 
-    Auth is a plain WeChat openId passed as a query parameter — no token,
-    cookie or client certificate is required. The mini-program's requests use
-    a fixed Referer and User-Agent, which we replicate.
+    鉴权只需要一个微信 openId 作为查询参数，无需 token / cookie / 证书。
+    请求会带上小程序固定的 Referer 与 User-Agent。
     """
 
     def __init__(
@@ -63,6 +65,7 @@ class TangshanGasAPI:
         verify_ssl: bool = True,
         cache_path: str | None = None,
     ) -> None:
+        """初始化客户端，保存会话、openId、用户类型、SSL 开关与缓存路径。"""
         self.session = session
         self.openid = openid.strip()
         self.user_type = int(user_type)
@@ -70,6 +73,7 @@ class TangshanGasAPI:
         self.cache_path = cache_path
 
     def _read_cache(self) -> dict[str, Any]:
+        """读取本地用量缓存；未配置路径或读取失败时返回空字典。"""
         if not self.cache_path:
             return {}
         try:
@@ -79,6 +83,11 @@ class TangshanGasAPI:
             return {}
 
     def _write_cache(self, monthly, daily, user) -> None:
+        """把月/日/用户信息写入缓存，并按日期合并历史数据。
+
+        日数据按日期键、月数据按 timeAll 合并，避免只抓当月时
+        覆盖掉此前缓存的历史月份；写入先落临时文件再原子替换。
+        """
         if not self.cache_path:
             return
         try:
@@ -87,6 +96,7 @@ class TangshanGasAPI:
             old_daily = self._read_cache().get("daily") or []
 
             def _day_key(row):
+                """生成某条日明细的日期键，优先用阶梯名称，其次用 time 前 10 位。"""
                 items = row.get("list") or []
                 return (items[0].get("stairStrName") if items else None) or (row.get("time") or "")[:10]
 
@@ -114,10 +124,14 @@ class TangshanGasAPI:
             _LOGGER.debug("Cache write failed: %s", err)
 
     def _url(self, endpoint: str, params: dict[str, Any]) -> str:
+        """拼接接口完整 URL：基础地址 + 端点 + URL 编码后的查询参数。"""
         return f"{API_BASE}{endpoint}?{urlencode(params)}"
 
     async def _get(self, endpoint: str, params: dict[str, Any], timeout: int = 20) -> dict[str, Any]:
-        """GET a JSON endpoint and unwrap the standard {code,msg,data} envelope."""
+        """请求 JSON 接口并解包标准的 {code,msg,data} 响应结构。
+
+        非 200/0 的业务码会区分鉴权失败与一般错误，抛出对应异常。
+        """
         url = self._url(endpoint, params)
         try:
             async with self.session.get(
@@ -143,7 +157,7 @@ class TangshanGasAPI:
         return data.get("data") or {}
 
     async def get_accounts(self) -> list[dict[str, Any]]:
-        """Return the list of bound gas accounts (含余额)."""
+        """返回该 openId 绑定的燃气账户列表（含余额）。"""
         params = {"openId": self.openid, "userType": self.user_type}
         data = await self._get(EP_ACCOUNT_BINDING_LIST, params)
         # endpoint returns a list
@@ -154,21 +168,24 @@ class TangshanGasAPI:
         return []
 
     async def get_user(self) -> dict[str, Any]:
+        """获取当前 openId 对应的用户信息。"""
         params = {"openId": self.openid}
         data = await self._get(EP_SELECT_USER, params, timeout=10)
         return data if isinstance(data, dict) else {}
 
     async def get_user_count(self) -> Any:
+        """查询用户数量统计。"""
         params = {"openId": self.openid}
         return await self._get(EP_SELECT_USER_COUNT, params)
 
     async def get_message_count(self) -> Any:
+        """查询未读消息数量。"""
         params = {"openId": self.openid}
         return await self._get(EP_MESSAGE_COUNT, params)
 
     @staticmethod
     def _flow_params(account: dict[str, Any]) -> tuple[str, str, str]:
-        """Build icList / posFlow / wlwFlow query values from an account."""
+        """从账户信息构造 icList / posFlow / wlwFlow 三个查询参数值。"""
         ic_list = account.get("icList") or []
         if isinstance(ic_list, list):
             ic_str = ",".join(str(x) for x in ic_list)
@@ -179,7 +196,7 @@ class TangshanGasAPI:
         return ic_str, pos_flow, wlw_flow
 
     async def get_monthly_consumption(self, account: dict[str, Any], year: int | None = None) -> list[dict[str, Any]]:
-        """Return per-month gas volume & fee for the current year."""
+        """返回指定年份（默认今年）每月的用气量与气费。"""
         if year is None:
             year = time.localtime().tm_year
         ic_str, pos_flow, wlw_flow = self._flow_params(account)
@@ -202,10 +219,10 @@ class TangshanGasAPI:
         month_summary: dict[str, Any] | None = None,
         year_month: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Return per-day usage detail for a month (YYYY-MM).
+        """返回某个月（YYYY-MM）的每日用量明细。
 
-        The mini-program echoes gasfee/gasTotal from the month summary into
-        this request; passing the real values yields the daily detail.
+        小程序会把月汇总里的 gasfee / gasTotal 回显到该请求，
+        传入真实值才能拿到当月的日明细；失败则返回空列表。
         """
         month_summary = month_summary or {}
         if year_month is None:
@@ -235,11 +252,10 @@ class TangshanGasAPI:
             return []
 
     async def fetch_all_data(self, include_usage: bool = True) -> dict[str, Any]:
-        """Fetch data needed by the sensors.
+        """抓取传感器所需的全部数据。
 
-        The balance (accountBindingList) is the critical, fast call (~1s).
-        Usage endpoints are slow/flaky; when include_usage=False only balance
-        is fetched so config flow / first refresh never time out.
+        余额接口（accountBindingList）是关键且很快（约 1 秒）；用量接口较慢且
+        不稳定。include_usage=False 时只取余额，保证配置流程 / 首次刷新不超时。
         """
         accounts = await self.get_accounts()
         if not accounts:
@@ -263,6 +279,7 @@ class TangshanGasAPI:
         user: dict[str, Any] = {}
 
         async def _monthly():
+            """尽力抓取月度用量，失败时记录日志并返回空列表。"""
             try:
                 return await self.get_monthly_consumption(primary)
             except Exception as err:
@@ -270,6 +287,7 @@ class TangshanGasAPI:
                 return []
 
         async def _user():
+            """尽力抓取用户信息，失败时记录日志并返回空字典。"""
             try:
                 return await self.get_user()
             except Exception as err:

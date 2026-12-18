@@ -1,9 +1,8 @@
-"""Sensor platform for 唐山燃气.
+"""传感器平台：唐山燃气。
 
-The balance sensor is designed to be a drop-in replacement for the water/gas
-card's existing balance entities (xiaoshi-state-grid-button): a plain numeric
-state, state_class=total, unit='元', icon mdi:cash.  This keeps the phone UI
-card working without any card-level changes.
+余额传感器设计成水费/燃气卡片（xiaoshi-state-grid-button）现有余额实体的直接替代品：
+纯数值 state、state_class=total、单位“元”、图标 mdi:cash，这样手机 UI 卡片
+无需任何卡片层改动即可正常工作。
 """
 from __future__ import annotations
 
@@ -43,18 +42,21 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True, kw_only=True)
 class GasSensorEntityDescription(SensorEntityDescription):
+    """燃气传感器描述：在标准传感器描述上增加取值函数与属性函数。"""
+
     value_fn: Callable[[dict[str, Any]], Any]
     attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
 
 def _primary(data: dict[str, Any]) -> dict[str, Any]:
+    """从汇总数据里取出主账户（绑定账户列表的第一项）。"""
     return data.get("primary") or {}
 
 
 def _build_daylist(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Build calendar daylist consumed by xiaoshi-state-grid-button (gas flavour).
+    """构造日历日列表，供 xiaoshi-state-grid-button 的燃气版本使用。
 
-    The card normalises f_gas/e_gas -> dayEleNum/dayEleCost for utility_type=gas.
+    卡片会把 f_gas/e_gas 归一化为 dayEleNum/dayEleCost（utility_type=gas）。
     """
     daily = data.get("daily") or []
     result: list[dict[str, Any]] = []
@@ -82,7 +84,7 @@ def _build_daylist(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _build_monthlist(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Build calendar monthlist (gas flavour: f_gas_total/e_gas_total)."""
+    """构造日历月列表（燃气字段：f_gas_total / e_gas_total）。"""
     monthly = data.get("monthly") or []
     result: list[dict[str, Any]] = []
     for m in monthly:
@@ -99,7 +101,7 @@ def _build_monthlist(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _build_yearlist(data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Aggregate monthlist into yearlist for the calendar year summary."""
+    """把月列表按年份汇总，生成日历的年度汇总列表。"""
     years: dict[str, dict[str, Any]] = {}
     for m in _build_monthlist(data):
         y = m["month"][:4]
@@ -118,7 +120,7 @@ def _build_yearlist(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _remain_days(data: dict[str, Any]) -> int | None:
-    """Estimate remaining days from balance and recent average daily cost."""
+    """根据余额与近期日均气费估算余额可用天数，数据不足时返回 None。"""
     balance = _safe_float(_primary(data).get("balance"))
     if balance <= 0:
         return None
@@ -132,6 +134,11 @@ def _remain_days(data: dict[str, Any]) -> int | None:
 
 
 def _account_attrs(data: dict[str, Any]) -> dict[str, Any]:
+    """生成余额传感器的额外属性：账户信息 + 日历日/月/年列表 + 计费标准。
+
+    卡片只有检测到“计费标准”存在才会显示右上角分析面板，燃气采用单一
+    平均单价作为计费标准。
+    """
     acc = _primary(data)
     # xiaoshi-state-grid-button renders the right-hand analysis panel only when
     # 计费标准 exists. Gas uses a single flat tariff (平均单价).
@@ -159,6 +166,7 @@ def _account_attrs(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _current_month(data: dict[str, Any]) -> dict[str, Any]:
+    """取出当前月（月列表第一项）的汇总数据，空则返回空字典。"""
     monthly = data.get("monthly") or []
     if not monthly:
         return {}
@@ -167,6 +175,7 @@ def _current_month(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _today_usage(data: dict[str, Any]) -> float:
+    """计算当日（实为最近）用气量：优先日明细，其次日费用，最后回退月总量。"""
     daily = data.get("daily") or []
     total = 0.0
     for row in daily:
@@ -182,7 +191,7 @@ def _today_usage(data: dict[str, Any]) -> float:
 
 
 def _gas_price(data: dict[str, Any]) -> float | None:
-    """Derive the unit gas price from daily detail or month summary."""
+    """从日明细的 price 或月汇总的气费/气量推导单位气价，取不到返回 None。"""
     daily = data.get("daily") or []
     for row in daily:
         for item in row.get("list") or []:
@@ -258,6 +267,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    """从配置条目加载协调器，按描述批量创建并添加全部燃气传感器。"""
     coordinator: TangshanGasCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities = [
         TangshanGasSensor(coordinator, entry, desc) for desc in SENSOR_DESCRIPTIONS
@@ -266,7 +276,7 @@ async def async_setup_entry(
 
 
 class TangshanGasSensor(CoordinatorEntity[TangshanGasCoordinator], SensorEntity):
-    """唐山燃气 sensor entity."""
+    """唐山燃气传感器实体。"""
 
     _attr_has_entity_name = True
     entity_description: GasSensorEntityDescription
@@ -277,6 +287,7 @@ class TangshanGasSensor(CoordinatorEntity[TangshanGasCoordinator], SensorEntity)
         entry: ConfigEntry,
         description: GasSensorEntityDescription,
     ) -> None:
+        """初始化传感器：绑定协调器、设置唯一 ID/设备信息/可预测的实体 ID。"""
         super().__init__(coordinator)
         self.entity_description = description
         self._entry = entry
@@ -301,16 +312,19 @@ class TangshanGasSensor(CoordinatorEntity[TangshanGasCoordinator], SensorEntity)
 
     @property
     def native_value(self) -> Any:
+        """返回传感器数值：把协调器数据交给描述里的取值函数计算。"""
         if not self.coordinator.data:
             return None
         return self.entity_description.value_fn(self.coordinator.data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        """返回额外属性：调用描述里的属性函数，无数据时返回空字典。"""
         if not self.coordinator.data or not self.entity_description.attributes_fn:
             return {}
         return self.entity_description.attributes_fn(self.coordinator.data)
 
     @property
     def available(self) -> bool:
+        """实体是否可用：协调器可用且已有数据才可用。"""
         return super().available and bool(self.coordinator.data)

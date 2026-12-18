@@ -25,6 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """设置配置条目：创建 API 与协调器、首次刷新、转发平台并启动后台用量轮询。"""
     hass.data.setdefault(DOMAIN, {})
 
     api = TangshanGasAPI(
@@ -50,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     poll_seconds = max(entry.data.get(CONF_REFRESH_INTERVAL, 30), 10) * 60
 
     async def _usage_fetch(_now) -> None:
+        """后台用量轮询回调：抓一次用量并在结束后重新排下一次。"""
         await coordinator.async_fetch_usage()
         # Reschedule next poll after this one completes.
         entry.async_on_unload(async_call_later(hass, poll_seconds, _usage_fetch))
@@ -59,6 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """卸载配置条目：卸载各平台并清理协调器缓存。"""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
@@ -66,4 +69,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """配置选项变更监听器：重新加载该配置条目使改动生效。"""
     await hass.config_entries.async_reload(entry.entry_id)

@@ -24,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def _validate(hass, openid: str, user_type: int) -> tuple[bool, str, str]:
-    """Validate openId by fetching accounts. Returns (ok, account_desc, error_key)."""
+    """通过抓取账户列表校验 openId，返回 (是否成功, 账户描述, 错误键)。"""
     if not openid:
         return False, "", "openid_required"
     session = async_get_clientsession(hass)
@@ -49,6 +49,7 @@ class TangshanGasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
+        """用户手动添加集成的步骤：校验输入、去重、创建配置条目。"""
         errors: dict[str, str] = {}
         account_desc = ""
         if user_input is not None:
@@ -91,6 +92,7 @@ class TangshanGasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> TangshanGasOptionsFlow:
+        """返回该集成的选项流程处理器实例。"""
         return TangshanGasOptionsFlow(config_entry)
 
 
@@ -100,6 +102,7 @@ class TangshanGasOptionsFlow(config_entries.OptionsFlowWithConfigEntry):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.FlowResult:
+        """选项配置步骤：校验后更新 openId/刷新间隔并重载集成。"""
         errors: dict[str, str] = {}
         if user_input is not None:
             openid = str(user_input[CONF_OPENID]).strip()
